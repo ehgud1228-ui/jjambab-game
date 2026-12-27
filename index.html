@@ -797,6 +797,8 @@ function own(back){for(const m of G.men){m.x=m.tx??m.x;m.y=m.ty2??m.y;m.vx=m.vy=
 function netPeers(){const c=crew();for(const p of c)if(!p.me&&Array.isArray(p.em)&&p.em[1]!=NET.seen[p.id]){if(p.id in NET.seen||Date.now()-p.em[1]<8000)chat(p.nm,EMO[p.em[0]]);NET.seen[p.id]=p.em[1]}
  let b=null;for(const p of c){const s=p.st;if(p.me||!s||!(s.g>NET.done)||!Array.isArray(s.c)||s.c.length>6)continue;if(!b||s.g>b.g||s.g==b.g&&(s.n>b.n||s.n==b.n&&s.k>b.k))b=s}
  if(b&&(!G||G.net&&(b.g>G.gid||b.g==G.gid&&(b.n>G.n||b.n==G.n&&b.k>G.k&&!G.auth)))){try{if(G&&b.g==G.gid)G.auth=0;takeState(b)}catch(e){console.warn(e)}}
+ /* 지금 판의 상태를 전해 줄 사람이 없으면 내가 보던 상태를 대신 알린다 */
+ if(G&&G.net&&!G.auth&&G.phase!='over'&&!c.some(p=>p.st&&p.st.g==G.gid&&p.st.n>=G.n))G.pub=1;
  if(!G){netDraw();adv()}}
 function chat(n,t){if(!t)return;const d=document.createElement('p');d.textContent=`${n}: ${t}`;$('chat').append(d);snd(760,.12,'sine',900,.05);setTimeout(()=>d.remove(),4000)}
 /* 나간 사람의 차례를 이어받는다 */

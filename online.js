@@ -43,14 +43,14 @@
         c.on('close', gone); c.on('error', gone);
       });
       p.on('disconnected', () => { if (!left && !p.destroyed) setTimeout(() => { try { p.reconnect(); } catch (e) {} }, 1500); });
-      p.on('error', () => {});
+      p.on('error', e => { if (e.type === 'unavailable-id' && peer === p) lost(); });
     }
 
-    async function beGuest() {
+    async function beGuest(limit) {
       const p = await open();
       await new Promise((ok, no) => {
         const c = p.connect(id, { reliable: true, serialization: 'json' });
-        const t = setTimeout(() => { p.destroy(); no(fail('blocked')); }, 12000);
+        const t = setTimeout(() => { p.destroy(); no(fail('blocked')); }, limit);
         p.on('error', e => { clearTimeout(t); if (!live) { p.destroy(); no(fail(e.type === 'peer-unavailable' ? 'no_room' : 'server')); } });
         c.on('open', () => { clearTimeout(t); peer = p; up = c; isHub = false; live = true; heard = Date.now(); put(c, { p: me, d: mine }); ok(); });
         c.on('data', m => { heard = Date.now(); if (!good(m)) return; m.bye ? drop(m.p) : take(m); });
@@ -60,18 +60,23 @@
 
     async function enter(kind) {
       if (kind === 'make') return beHub();
-      try { return await beGuest(); } catch (e) { if (kind === 'join' || e.code !== 'no_room') throw e; }
-      return beHub();
+      if (kind === 'join') return beGuest(12000);
+      /* back: 비어 있으면 내가 중계소가 되고, 누가 이미 맡았으면 거기로 들어간다. 될 때까지 되풀이한다 */
+      let last;
+      for (let i = 0; i < 10 && !left; i++) {
+        try { return await beHub(); } catch (e) { last = e; }
+        if (last.code === 'taken') try { return await beGuest(6000); } catch (e) { last = e; }
+        await wait(400 + Math.random() * 900);
+      }
+      throw last || fail('server');
     }
 
     async function lost() {                       // 중계소가 사라졌을 때: 누가 이어받을지 자연스럽게 정해진다
       if (left || !live) return;
-      live = false; up = null; const old = peer; peer = null; old?.destroy();
+      live = false; up = null; isHub = false; links.clear(); const old = peer; peer = null; old?.destroy();
       for (const k of [...people.keys()]) drop(k);
-      for (let i = 0; i < 12 && !left; i++) {
-        await wait(300 + Math.random() * 1500);
-        try { await enter('back'); if (left) return peer?.destroy(); flush(); fire(); return; } catch (e) {}
-      }
+      await wait(200 + Math.random() * 1200);
+      try { await enter('back'); if (left) return peer?.destroy(); flush(); fire(); return; } catch (e) {}
       if (!left) { left = true; subs.forEach(f => f.err?.({ code: 'upstream_error', message: '' })); }
     }
 
